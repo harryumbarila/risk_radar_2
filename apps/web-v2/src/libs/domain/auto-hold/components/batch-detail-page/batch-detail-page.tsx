@@ -60,6 +60,8 @@ export default function BatchDetailPage({ batch }: BatchDetailPageProps) {
   const [isEmailConfirmModalOpen, setIsEmailConfirmModalOpen] = React.useState(false);
   const [emailRecipients, setEmailRecipients] = React.useState<string[]>([]);
   const [newRecipient, setNewRecipient] = React.useState('');
+  const [emailCc, setEmailCc] = React.useState<string[]>([]);
+  const [newCc, setNewCc] = React.useState('');
   const [sentEmails, setSentEmails] = React.useState<Array<{
     id: string;
     timestamp: Date;
@@ -660,6 +662,8 @@ Talus Payments`,
     setEmailBody('');
     setEmailRecipients(emailRouting.to);
     setNewRecipient('');
+    setEmailCc(emailRouting.cc);
+    setNewCc('');
   };
 
   const handleCloseEmailDrawer = () => {
@@ -669,32 +673,53 @@ Talus Payments`,
     setEmailBody('');
     setEmailRecipients([]);
     setNewRecipient('');
+    setEmailCc([]);
+    setNewCc('');
     setSelectedTransaction(null);
   };
 
-  const handleAddRecipient = () => {
-    // Restricted (WL $) partners: recipients are locked to the partner email.
-    if (emailRouting.restricted) return;
-    const email = newRecipient.trim();
-    if (email && email.includes('@') && !emailRecipients.includes(email)) {
-      setEmailRecipients([...emailRecipients, email]);
-      setNewRecipient('');
-    } else if (emailRecipients.includes(email)) {
-      toaster.warning({
-        title: 'Duplicate email',
-        description: 'This email is already in the recipient list.',
-      });
-    } else {
-      toaster.warning({
-        title: 'Invalid email',
-        description: 'Please enter a valid email address.',
-      });
+  // Validates an email typed by the analyst. Returns it when it can be added to To or CC.
+  const validateNewEmail = (raw: string): string | null => {
+    const email = raw.trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toaster.warning({ title: 'Invalid email', description: 'Please enter a valid email address.' });
+      return null;
     }
+    if (emailRecipients.includes(email) || emailCc.includes(email)) {
+      toaster.warning({ title: 'Duplicate email', description: 'This email is already in To or CC.' });
+      return null;
+    }
+    // Restricted (WL $) partners: the merchant must not be contacted (PRD Requirement 002).
+    if (emailRouting.restricted && email === firstOwnerEmail.toLowerCase()) {
+      toaster.warning({
+        title: 'Merchant email not allowed',
+        description: 'This is a restricted partner. Contact the partner, not the merchant.',
+      });
+      return null;
+    }
+    return email;
+  };
+
+  const handleAddRecipient = () => {
+    const email = validateNewEmail(newRecipient);
+    if (!email) return;
+    setEmailRecipients([...emailRecipients, email]);
+    setNewRecipient('');
   };
 
   const handleRemoveRecipient = (email: string) => {
-    if (emailRouting.restricted) return;
     setEmailRecipients(emailRecipients.filter((r) => r !== email));
+  };
+
+  const handleAddCc = () => {
+    const email = validateNewEmail(newCc);
+    if (!email) return;
+    setEmailCc([...emailCc, email]);
+    setNewCc('');
+  };
+
+  const handleRemoveCc = (email: string) => {
+    setEmailCc(emailCc.filter((r) => r !== email));
   };
 
   const handleSendEmail = () => {
@@ -713,7 +738,7 @@ Talus Payments`,
         id: `email-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         timestamp: new Date(),
         recipients: emailRecipients,
-        cc: emailRouting.cc,
+        cc: emailCc,
         subject: emailSubject,
         body: emailBody,
         transactionId: selectedTransaction?.id,
@@ -721,7 +746,7 @@ Talus Payments`,
       setSentEmails((prev) => [newEmail, ...prev]);
 
       // Add automatic note with current user name
-      const ccList = emailRouting.cc.length > 0 ? ` (CC: ${emailRouting.cc.join(', ')})` : '';
+      const ccList = emailCc.length > 0 ? ` (CC: ${emailCc.join(', ')})` : '';
       const recipientsList = `${emailRecipients.join(', ')}${ccList}`;
       const emailNote = selectedTransaction
         ? `Email sent to ${recipientsList}. Subject: "${emailSubject}". Related to transaction ${selectedTransaction.id}.`
@@ -731,7 +756,7 @@ Talus Payments`,
       toaster.success({
         title: 'Email sent successfully (mock)',
         description: `Email sent to ${emailRecipients.length} recipient${emailRecipients.length !== 1 ? 's' : ''}${
-          emailRouting.cc.length > 0 ? `, ${emailRouting.cc.length} in CC` : ''
+          emailCc.length > 0 ? `, ${emailCc.length} in CC` : ''
         }`,
       });
       handleCloseEmailDrawer();
@@ -775,6 +800,8 @@ Talus Payments`,
     
     setEmailRecipients(emailRouting.to);
     setNewRecipient('');
+    setEmailCc(emailRouting.cc);
+    setNewCc('');
     setIsEmailDrawerOpen(true);
   };
 
@@ -1447,75 +1474,107 @@ Talus Payments`,
                               gap={2}
                             >
                               <Text fontSize="xs">{email}</Text>
-                              {!emailRouting.restricted && (
-                                <Box
-                                  as="button"
-                                  onClick={() => handleRemoveRecipient(email)}
-                                  _hover={{ opacity: 0.7 }}
-                                  cursor="pointer"
-                                  aria-label={`Remove ${email}`}
-                                >
-                                  <X size={12} />
-                                </Box>
-                              )}
+                              <Box
+                                as="button"
+                                onClick={() => handleRemoveRecipient(email)}
+                                _hover={{ opacity: 0.7 }}
+                                cursor="pointer"
+                                aria-label={`Remove ${email}`}
+                              >
+                                <X size={12} />
+                              </Box>
                             </Badge>
                           ))}
                         </HStack>
                       )}
-                      {/* Add recipient input (hidden for restricted partners: recipients are locked) */}
-                      {!emailRouting.restricted && (
-                        <HStack gap={2}>
-                          <Input
-                            value={newRecipient}
-                            onChange={(e) => setNewRecipient(e.target.value)}
-                            placeholder="Add recipient email"
-                            type="email"
-                            onKeyPress={(e) => {
-                              if (e.key === 'Enter') {
-                                handleAddRecipient();
-                              }
-                            }}
-                          />
-                          <Button
-                            size="sm"
-                            onClick={handleAddRecipient}
-                            disabled={!newRecipient.trim()}
-                          >
-                            <Plus size={16} />
-                          </Button>
-                        </HStack>
-                      )}
+                      <HStack gap={2}>
+                        <Input
+                          value={newRecipient}
+                          onChange={(e) => setNewRecipient(e.target.value)}
+                          placeholder={emailRouting.restricted ? 'Add partner email' : 'Add recipient email'}
+                          type="email"
+                          aria-label="Add recipient email"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleAddRecipient();
+                          }}
+                        />
+                        <Button
+                          size="sm"
+                          onClick={handleAddRecipient}
+                          disabled={!newRecipient.trim()}
+                          aria-label="Add recipient"
+                        >
+                          <Plus size={16} />
+                        </Button>
+                      </HStack>
                     </VStack>
                   </Box>
 
-                  {/* CC (partner) and restricted-partner notice */}
-                  {emailRouting.cc.length > 0 && (
+                  {/* CC: shown for merchants with an ISV, so the analyst can add more partner contacts */}
+                  {(merchantInfo?.isv || emailCc.length > 0) && (
                     <Box>
                       <Text fontSize="sm" fontWeight="medium" color="gray.700" mb={2}>
-                        CC (Partner)
+                        CC
                       </Text>
-                      <HStack flexWrap="wrap" gap={2}>
-                        {emailRouting.cc.map((email) => (
-                          <Badge key={email} colorPalette="gray" variant="subtle" px={3} py={1} borderRadius="md">
-                            <Text fontSize="xs">{email}</Text>
-                          </Badge>
-                        ))}
-                      </HStack>
+                      <VStack align="stretch" gap={2}>
+                        {emailCc.length > 0 && (
+                          <HStack flexWrap="wrap" gap={2}>
+                            {emailCc.map((email) => (
+                              <Badge
+                                key={email}
+                                colorPalette="gray"
+                                variant="subtle"
+                                px={3}
+                                py={1}
+                                borderRadius="md"
+                                display="flex"
+                                alignItems="center"
+                                gap={2}
+                              >
+                                <Text fontSize="xs">{email}</Text>
+                                <Box
+                                  as="button"
+                                  onClick={() => handleRemoveCc(email)}
+                                  _hover={{ opacity: 0.7 }}
+                                  cursor="pointer"
+                                  aria-label={`Remove ${email} from CC`}
+                                >
+                                  <X size={12} />
+                                </Box>
+                              </Badge>
+                            ))}
+                          </HStack>
+                        )}
+                        <HStack gap={2}>
+                          <Input
+                            value={newCc}
+                            onChange={(e) => setNewCc(e.target.value)}
+                            placeholder="Add CC email (e.g. another partner contact)"
+                            type="email"
+                            aria-label="Add CC email"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleAddCc();
+                            }}
+                          />
+                          <Button size="sm" onClick={handleAddCc} disabled={!newCc.trim()} aria-label="Add CC">
+                            <Plus size={16} />
+                          </Button>
+                        </HStack>
+                      </VStack>
                     </Box>
                   )}
-                  {emailRouting.blocked ? (
+                  {emailRouting.blocked && emailRecipients.length === 0 ? (
                     <Box bg="red.50" borderWidth="1px" borderColor="red.200" borderRadius="md" px={3} py={2}>
                       <Text fontSize="xs" color="red.800">
-                        Restricted partner ({merchantInfo?.partnerUserClass}) with no contact email on file. This email
-                        can only go to the partner, so it cannot be sent. Add the Customer Service Email to the Partner
-                        Lead, then try again.
+                        Restricted partner ({merchantInfo?.partnerUserClass}) with no contact email on file. Add the
+                        partner email above to send. This email can only go to the partner.
                       </Text>
                     </Box>
                   ) : emailRouting.restricted ? (
                     <Box bg="orange.50" borderWidth="1px" borderColor="orange.200" borderRadius="md" px={3} py={2}>
                       <Text fontSize="xs" color="orange.800">
-                        Restricted partner ({merchantInfo?.partnerUserClass}): this email goes only to the partner, and
-                        recipients cannot be changed. Do not contact the merchant or CC internal users (SC, SSC, RSL).
+                        Restricted partner ({merchantInfo?.partnerUserClass}): this email goes to the partner. You can add
+                        other partner contacts. Do not contact the merchant or CC internal users (SC, SSC, RSL).
                       </Text>
                     </Box>
                   ) : null}
@@ -1609,7 +1668,7 @@ Talus Payments`,
                     onClick={handleSendEmail}
                     loading={isSendingEmail}
                     disabled={
-                      isSendingEmail || emailRouting.blocked || !emailSubject || !emailBody || emailRecipients.length === 0
+                      isSendingEmail || !emailSubject || !emailBody || emailRecipients.length === 0
                     }
                   >
                     Send Email
@@ -1652,7 +1711,7 @@ Talus Payments`,
                         {email}
                       </Text>
                     ))}
-                    {emailRouting.cc.map((email) => (
+                    {emailCc.map((email) => (
                       <Text key={`cc-${email}`} fontSize="sm" color="gray.700">
                         CC: {email}
                       </Text>
