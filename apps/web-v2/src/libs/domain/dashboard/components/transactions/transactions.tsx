@@ -22,6 +22,8 @@ import { DataTable } from '@/ui/components/common/organisms/data-table';
 import BatchDrawer from '@/libs/domain/auto-hold/components/batch-drawer/batch-drawer';
 import { AutoHoldFilterState } from '@/libs/domain/auto-hold/components/filter-bar/filter-bar';
 import { getRuleName } from '../../utils/rule-names';
+import { getIsvContactType } from '@/libs/domain/auto-hold/utils/isv-contact';
+import { MOCK_ISV_PROFILES } from '@/libs/domain/auto-hold/utils/mock-isv-profiles';
 
 const columnHelper = createColumnHelper<MerchantTransaction>();
 
@@ -505,8 +507,13 @@ export function generateDataSourceIdentifier(source: string, date: Date): string
   return identifiers[randomIndex] || identifiers[0] || 'TSYS ADF Auth 11252025_20251125_061057';
 }
 
-// Product / ISV catalog values (shared with auto-hold filters)
-export const PRODUCT_ISV_OPTIONS = ['Talus Pay', 'Global365 LLC', 'SIT'] as const;
+// Product catalog values (match the Product filter options in the auto-hold and dashboard filter bars)
+export const PRODUCT_OPTIONS = ['Talus Pay', 'Global365 LLC', 'SIT'] as const;
+type ProductOption = (typeof PRODUCT_OPTIONS)[number];
+
+// The ISV is the product when it is one of the catalog values; every other merchant is on Talus Pay.
+const getProductForIsv = (isv?: string): ProductOption =>
+  PRODUCT_OPTIONS.find((product) => product === isv) ?? 'Talus Pay';
 
 // Generate transactions with new fields
 const generateTransactions = (): (MerchantTransaction & { ruleId?: string })[] => {
@@ -1138,11 +1145,18 @@ const generateTransactions = (): (MerchantTransaction & { ruleId?: string })[] =
       createdBatchTrigger: 'Daily Batch',
       createdBatchDate: new Date(baseDate.getTime() - 0.25 * 24 * 60 * 60 * 1000).toISOString(),
     } as MerchantTransaction & { ruleId?: string },
-  ].map((tx, index) => ({
-    ...tx,
-    product: PRODUCT_ISV_OPTIONS[index % PRODUCT_ISV_OPTIONS.length],
-    isv: PRODUCT_ISV_OPTIONS[index % PRODUCT_ISV_OPTIONS.length],
-  }));
+  ].map((tx, index) => {
+    // Pick the ISV by MID so the same merchant gets the same ISV (and Product) in every row and in Batch Detail.
+    const midKey = [...(tx.mid || String(index))].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+    const isvProfile = MOCK_ISV_PROFILES[midKey % MOCK_ISV_PROFILES.length] ?? {};
+    return {
+      ...tx,
+      product: getProductForIsv(isvProfile.isv),
+      isv: isvProfile.isv,
+      partnerUserClass: isvProfile.partnerUserClass,
+      partnerContactEmail: isvProfile.partnerContactEmail,
+    };
+  });
 };
 
 const ALL_TRANSACTIONS: (MerchantTransaction & { ruleId?: string })[] = generateTransactions();
@@ -1361,11 +1375,32 @@ export default function CustomTable({ filters }: CustomTableProps) {
           ISV
         </Text>
       ),
-      cell: (info) => (
-        <Text fontSize="sm" py={0.5}>
-          {info.getValue() || '—'}
-        </Text>
-      ),
+      cell: (info) => {
+        const isv = info.getValue();
+        if (!isv) {
+          return (
+            <Text fontSize="sm" py={0.5}>
+              —
+            </Text>
+          );
+        }
+        const contactType = getIsvContactType(info.row.original);
+        return (
+          <Box py={0.5}>
+            <Text fontSize="sm">{isv}</Text>
+            {contactType && (
+              <Badge
+                colorPalette={contactType === 'ISV Contact' ? 'orange' : 'gray'}
+                variant="subtle"
+                fontSize="2xs"
+                mt={0.5}
+              >
+                {contactType}
+              </Badge>
+            )}
+          </Box>
+        );
+      },
       enableSorting: false,
       meta: { align: 'left' },
     }),

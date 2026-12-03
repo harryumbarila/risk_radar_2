@@ -1,4 +1,5 @@
 import { BaseModel } from "./api";
+import type { PartnerUserClass } from "./partner";
 
 export interface MerchantTransaction extends BaseModel {
   id: string;
@@ -25,6 +26,8 @@ export interface MerchantTransaction extends BaseModel {
   dataSourceIdentifier?: string;
   product?: string;
   isv?: string;
+  partnerUserClass?: PartnerUserClass; // From the Partner Lead profile; decides ISV vs Merchant contact
+  partnerContactEmail?: string; // Partner Lead > Support Information > Customer Service Email
   ahRuleApplied?: string[];
   autoHoldRuleApplied?: string[];
   createdBatchTrigger?: string;
