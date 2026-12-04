@@ -689,14 +689,6 @@ Talus Payments`,
       toaster.warning({ title: 'Duplicate email', description: 'This email is already in To or CC.' });
       return null;
     }
-    // Restricted (WL $) partners: the merchant must not be contacted (PRD Requirement 002).
-    if (emailRouting.restricted && email === firstOwnerEmail.toLowerCase()) {
-      toaster.warning({
-        title: 'Merchant email not allowed',
-        description: 'This is a restricted partner. Contact the partner, not the merchant.',
-      });
-      return null;
-    }
     return email;
   };
 
@@ -1491,7 +1483,7 @@ Talus Payments`,
                         <Input
                           value={newRecipient}
                           onChange={(e) => setNewRecipient(e.target.value)}
-                          placeholder={emailRouting.restricted ? 'Add partner email' : 'Add recipient email'}
+                          placeholder="Add recipient email"
                           type="email"
                           aria-label="Add recipient email"
                           onKeyDown={(e) => {
@@ -1563,18 +1555,12 @@ Talus Payments`,
                       </VStack>
                     </Box>
                   )}
-                  {emailRouting.blocked && emailRecipients.length === 0 ? (
-                    <Box bg="red.50" borderWidth="1px" borderColor="red.200" borderRadius="md" px={3} py={2}>
-                      <Text fontSize="xs" color="red.800">
-                        Restricted partner ({merchantInfo?.partnerUserClass}) with no contact email on file. Add the
-                        partner email above to send. This email can only go to the partner.
-                      </Text>
-                    </Box>
-                  ) : emailRouting.restricted ? (
+                  {emailRouting.restricted ? (
                     <Box bg="orange.50" borderWidth="1px" borderColor="orange.200" borderRadius="md" px={3} py={2}>
                       <Text fontSize="xs" color="orange.800">
-                        Restricted partner ({merchantInfo?.partnerUserClass}): this email goes to the partner. You can add
-                        other partner contacts. Do not contact the merchant or CC internal users (SC, SSC, RSL).
+                        {emailRouting.noPartnerEmail
+                          ? `Communication-restricted partner (${merchantInfo?.partnerUserClass}) with no contact email on file. Add an email above so communication is not blocked.`
+                          : `Communication-restricted partner (${merchantInfo?.partnerUserClass}): this email goes to the partner by default. If needed, remove it and add the merchant or another email.`}
                       </Text>
                     </Box>
                   ) : null}

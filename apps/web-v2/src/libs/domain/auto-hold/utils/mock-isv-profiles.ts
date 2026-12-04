@@ -8,5 +8,6 @@ export const MOCK_ISV_PROFILES: IsvInfo[] = [
   {},
   { isv: 'SIT', partnerUserClass: 'Reseller WL $', partnerContactEmail: 'risk@sit-partner.com' },
   { isv: 'Jade Pay LLC', partnerUserClass: 'Reseller Full Serv $', partnerContactEmail: 'support@jadepay.com' },
-  {},
+  // Restricted partner with no contact email on file.
+  { isv: 'Harbor Pay LLC', partnerUserClass: 'ISV Tal Serv $' },
 ];
