@@ -1372,7 +1372,7 @@ export default function CustomTable({ filters }: CustomTableProps) {
     columnHelper.accessor('isv', {
       header: () => (
         <Text fontSize="xs" fontWeight="semibold" color="gray.600">
-          ISV
+          Partner
         </Text>
       ),
       cell: (info) => {
