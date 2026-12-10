@@ -36,6 +36,7 @@ import TransactionsTab from '../tabs/transactions-tab';
 import UnderwritingTab from '../tabs/underwriting-tab';
 import NetSettlementTab from '../tabs/net-settlement-tab';
 import SharedAttachmentsTab from '../tabs/shared-attachments-tab';
+import { RiskHoldCategory, buildIrisHoldMemo } from '@/libs/domain/merchant-holds/types';
 
 interface BatchDetailPageProps {
   batch: MerchantTransaction[];
@@ -47,6 +48,9 @@ export default function BatchDetailPage({ batch }: BatchDetailPageProps) {
   const [isLoading, setIsLoading] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState('transactions');
   const [isOnHold, setIsOnHold] = React.useState(false);
+  // Hold type chosen when placing the hold (JOBOX-3817). Required.
+  const [holdCategory, setHoldCategory] = React.useState<RiskHoldCategory | ''>('');
+  const [activeHoldCategory, setActiveHoldCategory] = React.useState<RiskHoldCategory | null>(null);
   const [isHoldModalOpen, setIsHoldModalOpen] = React.useState(false);
   const [holdNote, setHoldNote] = React.useState('');
   const [isConfirmingHold, setIsConfirmingHold] = React.useState(false);
@@ -607,13 +611,16 @@ Talus Payments`,
     try {
       // Simulate API call
       await new Promise((resolve) => setTimeout(resolve, 800));
+      const user = getCurrentUserName();
       if (isOnHold) {
-        // Removing hold
+        // Removing hold. Only the Risk Radar hold is removed; New Account Hold (UW) is not changed.
         setIsOnHold(false);
         setIsHoldModalOpen(false);
+        const memo = buildIrisHoldMemo('released', activeHoldCategory ?? 'Risk', user, new Date());
+        setActiveHoldCategory(null);
         const noteText = holdNote 
-          ? `Merchant hold removed. Internal note: ${holdNote}`
-          : 'Merchant hold removed. Automated actions will resume.';
+          ? `${memo}. Internal note: ${holdNote}`
+          : `${memo}.`;
         setHoldNote('');
         toaster.success({
           title: 'Merchant hold removed',
@@ -623,11 +630,15 @@ Talus Payments`,
         addAutoNote(noteText, getCurrentUserName());
       } else {
         // Placing on hold
+        if (!holdCategory) return;
         setIsOnHold(true);
+        setActiveHoldCategory(holdCategory);
         setIsHoldModalOpen(false);
+        const memo = buildIrisHoldMemo('placed', holdCategory, user, new Date());
+        setHoldCategory('');
         const noteText = holdNote 
-          ? `Merchant placed on hold. Internal note: ${holdNote}`
-          : 'Merchant placed on hold. No automated actions will be taken.';
+          ? `${memo}. Internal note: ${holdNote}`
+          : `${memo}.`;
         setHoldNote('');
         toaster.success({
           title: 'Merchant placed on hold',
@@ -651,6 +662,7 @@ Talus Payments`,
   const handleCancelHold = () => {
     setIsHoldModalOpen(false);
     setHoldNote('');
+    setHoldCategory('');
   };
 
   const handleOpenEmailDrawer = () => {
@@ -836,7 +848,7 @@ Talus Payments`,
                         fontSize="xs"
                         fontWeight="medium"
                       >
-                        On Hold
+                        On Hold{activeHoldCategory ? ` · ${activeHoldCategory}` : ''}
                       </Badge>
                     </Tooltip.Trigger>
                     <Portal>
@@ -853,7 +865,9 @@ Talus Payments`,
                           boxShadow="lg"
                         >
                           <Tooltip.Arrow />
-                          Merchant was placed on hold by analyst.
+                          {activeHoldCategory
+                            ? `${activeHoldCategory} hold placed by analyst from Risk Radar.`
+                            : 'Merchant was placed on hold by analyst.'}
                         </Tooltip.Content>
                       </Tooltip.Positioner>
                     </Portal>
@@ -1350,12 +1364,47 @@ Talus Payments`,
                 </Dialog.Title>
                 <Dialog.Description>
                   {isOnHold
-                    ? 'This will remove the hold on the merchant. Automated actions will resume for this merchant.'
-                    : 'This will mark the merchant as On Hold in the Auto-Hold workflow. No automated actions will be taken while the merchant remains on hold.'}
+                    ? `This removes the ${activeHoldCategory ?? 'Risk'} hold (divert). Any Underwriting hold stays as is.`
+                    : 'This puts the merchant on divert. The Underwriting field (New Account Hold) is not changed.'}
                 </Dialog.Description>
               </Dialog.Header>
               <Dialog.Body>
                 <VStack align="stretch" gap={4}>
+                  {!isOnHold && (
+                    <Box>
+                      <Text fontSize="sm" fontWeight="medium" color="gray.700" mb={2}>
+                        Hold Type{' '}
+                        <Text as="span" color="red.500">
+                          *
+                        </Text>
+                      </Text>
+                      <HStack gap={2}>
+                        {(['Risk', 'ACH'] as RiskHoldCategory[]).map((option) => (
+                          <Button
+                            key={option}
+                            flex={1}
+                            size="sm"
+                            variant={holdCategory === option ? 'solid' : 'outline'}
+                            colorPalette={option === 'Risk' ? 'purple' : 'teal'}
+                            onClick={() => setHoldCategory(option)}
+                            aria-pressed={holdCategory === option}
+                          >
+                            {option} hold
+                          </Button>
+                        ))}
+                      </HStack>
+                      {holdCategory && (
+                        <Box mt={2} p={2} bg="gray.50" borderRadius="md" borderWidth="1px" borderColor="gray.200">
+                          <Text fontSize="xs" color="gray.600">
+                            IRIS memo
+                          </Text>
+                          <Text fontSize="xs" fontFamily="mono" color="gray.800">
+                            {buildIrisHoldMemo('placed', holdCategory, getCurrentUserName(), new Date())}
+                          </Text>
+                        </Box>
+                      )}
+                    </Box>
+                  )}
                   <Box>
                     <Text fontSize="sm" fontWeight="medium" color="gray.700" mb={2}>
                       Internal Note (Optional)
@@ -1385,7 +1434,7 @@ Talus Payments`,
                     colorPalette={isOnHold ? 'green' : 'blue'}
                     onClick={handleConfirmHold}
                     loading={isConfirmingHold}
-                    disabled={isConfirmingHold}
+                    disabled={isConfirmingHold || (!isOnHold && !holdCategory)}
                   >
                     {isOnHold ? 'Remove Hold' : 'Confirm Hold'}
                   </Button>

@@ -15,8 +15,16 @@ import {
   Dialog,
   Tabs,
 } from '@chakra-ui/react';
-import { Unlock, Mail, Clock, User, AlertCircle } from 'lucide-react';
-import { MerchantHold, HoldHistoryEntry } from '../types';
+import { Unlock, Mail, Clock, User, AlertCircle, ShieldAlert } from 'lucide-react';
+import {
+  MerchantHold,
+  HoldHistoryEntry,
+  HOLD_CATEGORY_COLORS,
+  HOLD_ORIGIN_LABELS,
+  UW_HOLD_RELEASE_MESSAGE,
+  buildIrisHoldMemo,
+  canRiskReleaseHold,
+} from '../types';
 import EmailComposerDrawer from './email-composer-drawer';
 import ActivityTab from './tabs/activity-tab';
 
@@ -36,6 +44,7 @@ export default function MerchantHoldDetailDrawer({
   const [isEmailDrawerOpen, setIsEmailDrawerOpen] = React.useState(false);
   const [isReleaseConfirmOpen, setIsReleaseConfirmOpen] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState('overview');
+  const canRelease = canRiskReleaseHold(hold);
 
   // Reset to overview tab when drawer opens
   React.useEffect(() => {
@@ -64,6 +73,10 @@ export default function MerchantHoldDetailDrawer({
         performedBy: hold.placedByName,
         performedByType: hold.placedBy,
         reason: hold.reason,
+        notes:
+          hold.origin === 'risk-radar'
+            ? `IRIS memo: ${buildIrisHoldMemo('placed', hold.holdCategory, hold.placedByName, hold.datePlaced)}`
+            : 'Set in IRIS by Underwriting (New Account Hold).',
       },
     ];
 
@@ -74,7 +87,7 @@ export default function MerchantHoldDetailDrawer({
         date: hold.releasedDate,
         performedBy: hold.releasedByName,
         performedByType: hold.releasedBy || 'analyst',
-        notes: 'Hold was released',
+        notes: `IRIS memo: ${buildIrisHoldMemo('released', hold.holdCategory, hold.releasedByName, hold.releasedDate)}`,
       });
     }
 
@@ -210,7 +223,8 @@ export default function MerchantHoldDetailDrawer({
                           colorPalette="red"
                           variant="outline"
                           size="sm"
-                          onClick={onReleaseHold}
+                          onClick={() => setIsReleaseConfirmOpen(true)}
+                          disabled={!canRelease}
                         >
                           <Unlock size={16} />
                           Release Hold
@@ -218,6 +232,30 @@ export default function MerchantHoldDetailDrawer({
                       )}
                     </HStack>
                   </Box>
+
+                  {hold.holdStatus === 'Active' && !canRelease && (
+                    <HStack
+                      gap={3}
+                      p={3}
+                      bg="yellow.50"
+                      borderRadius="lg"
+                      borderWidth="1px"
+                      borderColor="yellow.300"
+                      align="start"
+                    >
+                      <Box color="yellow.700" pt={0.5}>
+                        <ShieldAlert size={18} />
+                      </Box>
+                      <VStack align="start" gap={0}>
+                        <Text fontSize="sm" fontWeight="semibold" color="gray.900">
+                          Underwriting hold
+                        </Text>
+                        <Text fontSize="sm" color="gray.700">
+                          {UW_HOLD_RELEASE_MESSAGE}
+                        </Text>
+                      </VStack>
+                    </HStack>
+                  )}
 
                   {/* Merchant Information */}
                   <VStack align="stretch" gap={3}>
@@ -262,6 +300,20 @@ export default function MerchantHoldDetailDrawer({
                         >
                           {hold.holdType}
                         </Badge>
+                      </VStack>
+                      <VStack align="start" gap={1}>
+                        <Text fontSize="xs" color="gray.600">
+                          Category
+                        </Text>
+                        <Badge colorPalette={HOLD_CATEGORY_COLORS[hold.holdCategory]} variant="subtle">
+                          {hold.holdCategory}
+                        </Badge>
+                      </VStack>
+                      <VStack align="start" gap={1}>
+                        <Text fontSize="xs" color="gray.600">
+                          Origin
+                        </Text>
+                        <Text fontSize="sm">{HOLD_ORIGIN_LABELS[hold.origin]}</Text>
                       </VStack>
                       <VStack align="start" gap={1}>
                         <Text fontSize="xs" color="gray.600">
@@ -416,6 +468,8 @@ export default function MerchantHoldDetailDrawer({
                     <Button
                       colorPalette="red"
                       onClick={() => setIsReleaseConfirmOpen(true)}
+                      disabled={!canRelease}
+                      title={canRelease ? undefined : UW_HOLD_RELEASE_MESSAGE}
                     >
                       <Unlock size={16} />
                       Release Hold
@@ -453,7 +507,7 @@ export default function MerchantHoldDetailDrawer({
                 {' '}(MID: <Text as="span" fontFamily="mono">{hold.mid}</Text>)?
               </Text>
               <Text mt={2} fontSize="sm" color="gray.600">
-                This action will mark the hold as released and the merchant will be able to process transactions again.
+                This removes the divert and adds an IRIS memo ("Removed from divert - {hold.holdCategory} hold"). Any Underwriting hold stays as is.
               </Text>
             </Dialog.Body>
             <Dialog.Footer>
