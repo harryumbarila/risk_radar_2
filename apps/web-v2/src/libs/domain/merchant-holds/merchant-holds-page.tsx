@@ -5,7 +5,7 @@ import { Lock, Plus } from 'lucide-react';
 import MerchantHoldsTable from './components/merchant-holds-table';
 import MerchantHoldsFilterBar, { MerchantHoldsFilterState } from './components/merchant-holds-filter-bar';
 import PlaceHoldModal from './components/place-hold-modal';
-import { MerchantHold } from './types';
+import { MerchantHold, canRiskReleaseHold } from './types';
 import { generateMID } from '@/libs/domain/dashboard/components/transactions/transactions';
 
 export default function MerchantHoldsPage() {
@@ -25,6 +25,8 @@ export default function MerchantHoldsPage() {
       dbaName: 'Global Tech Solutions',
       mid: generateMID(0),
       holdType: 'Manual',
+      holdCategory: 'Risk',
+      origin: 'risk-radar',
       reason: 'High-risk activity detected',
       datePlaced: new Date('2025-01-15T10:30:00'),
       placedBy: 'analyst',
@@ -37,6 +39,8 @@ export default function MerchantHoldsPage() {
       dbaName: 'Oceanview Logistics',
       mid: generateMID(1),
       holdType: 'Auto-Hold',
+      holdCategory: 'Risk',
+      origin: 'risk-radar',
       reason: 'R001 - High Amount Rule',
       datePlaced: new Date('2025-01-14T14:20:00'),
       placedBy: 'system',
@@ -48,6 +52,8 @@ export default function MerchantHoldsPage() {
       dbaName: 'Sunshine Pharmacy',
       mid: generateMID(2),
       holdType: 'Manual',
+      holdCategory: 'Risk',
+      origin: 'risk-radar',
       reason: 'Compliance review required',
       datePlaced: new Date('2025-01-10T09:15:00'),
       placedBy: 'analyst',
@@ -56,6 +62,32 @@ export default function MerchantHoldsPage() {
       releasedDate: new Date('2025-01-12T16:45:00'),
       releasedBy: 'analyst',
       releasedByName: 'Jane Smith',
+    },
+    {
+      id: '4',
+      dbaName: 'Riverbend Auto Repair',
+      mid: generateMID(3),
+      holdType: 'Manual',
+      holdCategory: 'ACH',
+      origin: 'risk-radar',
+      reason: 'ACH return R01 - insufficient funds',
+      datePlaced: new Date('2025-01-16T11:05:00'),
+      placedBy: 'analyst',
+      placedByName: 'John Doe',
+      holdStatus: 'Active',
+    },
+    {
+      id: '5',
+      dbaName: 'Lakeside Dental Group',
+      mid: generateMID(4),
+      holdType: 'Manual',
+      holdCategory: 'Underwriting',
+      origin: 'iris',
+      reason: 'New Account Hold - pending underwriting review',
+      datePlaced: new Date('2025-01-13T08:40:00'),
+      placedBy: 'analyst',
+      placedByName: 'Underwriting',
+      holdStatus: 'Active',
     },
   ]);
 
@@ -111,8 +143,10 @@ export default function MerchantHoldsPage() {
   }, [merchantHolds, filters]);
 
   const handleReleaseHold = (holdId: string) => {
+    // Risk can only release holds placed from Risk Radar (JOBOX-3818).
+    // The API must enforce this too; the UI also disables the action.
     setMerchantHolds(prev => prev.map(hold => 
-      hold.id === holdId 
+      hold.id === holdId && canRiskReleaseHold(hold)
         ? { 
             ...hold, 
             holdStatus: 'Released' as const,
@@ -179,6 +213,8 @@ export default function MerchantHoldsPage() {
             dbaName: holdData.dbaName,
             mid: holdData.mid,
             holdType: 'Manual',
+            holdCategory: holdData.holdCategory,
+            origin: 'risk-radar',
             reason: holdData.reason,
             datePlaced: new Date(),
             placedBy: 'analyst',

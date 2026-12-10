@@ -13,7 +13,7 @@ import {
   Textarea,
   Box,
 } from '@chakra-ui/react';
-import { PlaceHoldData } from '../types';
+import { PlaceHoldData, RiskHoldCategory, buildIrisHoldMemo } from '../types';
 import { ALL_TRANSACTIONS } from '@/libs/domain/dashboard/components/transactions/transactions';
 
 interface PlaceHoldModalProps {
@@ -25,6 +25,7 @@ interface PlaceHoldModalProps {
 export default function PlaceHoldModal({ isOpen, onClose, onPlaceHold }: PlaceHoldModalProps) {
   const [selectedMerchant, setSelectedMerchant] = React.useState<{ mid: string; dbaName: string } | null>(null);
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [holdCategory, setHoldCategory] = React.useState<RiskHoldCategory | ''>('');
   const [reason, setReason] = React.useState('');
   const [expirationDate, setExpirationDate] = React.useState('');
   const [customReason, setCustomReason] = React.useState('');
@@ -66,11 +67,12 @@ export default function PlaceHoldModal({ isOpen, onClose, onPlaceHold }: PlaceHo
   });
 
   const handleSubmit = () => {
-    if (!selectedMerchant || !reason) return;
+    if (!selectedMerchant || !reason || !holdCategory) return;
 
     const holdData: PlaceHoldData = {
       mid: selectedMerchant.mid,
       dbaName: selectedMerchant.dbaName,
+      holdCategory,
       reason: reason === 'custom' ? customReason : reason,
       expirationDate: expirationDate ? new Date(expirationDate) : undefined,
     };
@@ -79,12 +81,13 @@ export default function PlaceHoldModal({ isOpen, onClose, onPlaceHold }: PlaceHo
     // Reset form
     setSelectedMerchant(null);
     setSearchQuery('');
+    setHoldCategory('');
     setReason('');
     setExpirationDate('');
     setCustomReason('');
   };
 
-  const canSubmit = selectedMerchant && reason && (reason !== 'custom' || customReason.trim() !== '');
+  const canSubmit = selectedMerchant && holdCategory && reason && (reason !== 'custom' || customReason.trim() !== '');
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={(e) => !e.open && onClose()}>
@@ -95,7 +98,7 @@ export default function PlaceHoldModal({ isOpen, onClose, onPlaceHold }: PlaceHo
             <Dialog.Header>
               <Dialog.Title>Put Merchant on Hold</Dialog.Title>
               <Dialog.Description>
-                Place a merchant on hold to prevent automated actions. You can specify a reason and optional expiration date.
+                Place a merchant on hold (divert). Choose the hold type, a reason and an optional expiration date.
               </Dialog.Description>
             </Dialog.Header>
             <Dialog.Body>
@@ -161,6 +164,48 @@ export default function PlaceHoldModal({ isOpen, onClose, onPlaceHold }: PlaceHo
                       </Text>
                     </Box>
                   )}
+                </VStack>
+
+                {/* Hold Type (JOBOX-3817) */}
+                <VStack align="start" gap={2}>
+                  <Text fontSize="sm" fontWeight="medium" color="gray.700">
+                    Hold Type{' '}
+                    <Text as="span" color="red.500">
+                      *
+                    </Text>
+                  </Text>
+                  <HStack gap={2} w="full">
+                    {(['Risk', 'ACH'] as RiskHoldCategory[]).map((option) => (
+                      <Button
+                        key={option}
+                        flex={1}
+                        size="sm"
+                        variant={holdCategory === option ? 'solid' : 'outline'}
+                        colorPalette={option === 'Risk' ? 'purple' : 'teal'}
+                        onClick={() => setHoldCategory(option)}
+                        aria-pressed={holdCategory === option}
+                      >
+                        {option} hold
+                      </Button>
+                    ))}
+                  </HStack>
+                  {holdCategory ? (
+                    <Box p={2} bg="gray.50" borderRadius="md" borderWidth="1px" borderColor="gray.200" w="full">
+                      <Text fontSize="xs" color="gray.600">
+                        IRIS memo
+                      </Text>
+                      <Text fontSize="xs" fontFamily="mono" color="gray.800">
+                        {buildIrisHoldMemo('placed', holdCategory, 'Current User', new Date())}
+                      </Text>
+                    </Box>
+                  ) : (
+                    <Text fontSize="xs" color="gray.500">
+                      Required. The hold type is shown in the IRIS memo.
+                    </Text>
+                  )}
+                  <Text fontSize="xs" color="gray.500">
+                    The divert stops funding. The Underwriting field (New Account Hold) is not changed.
+                  </Text>
                 </VStack>
 
                 {/* Reason */}

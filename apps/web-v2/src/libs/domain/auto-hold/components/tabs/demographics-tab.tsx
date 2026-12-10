@@ -6,6 +6,8 @@ import { MapPin, Building2, DollarSign, Calendar, CreditCard, Info } from 'lucid
 interface DemographicsTabProps {
   merchantId: string;
   merchantName: string;
+  /** "ISV Name - ISV Contact / Merchant Contact", or "—" when there is no ISV. */
+  isvLabel?: string;
 }
 
 // MCC definitions mapping
@@ -105,7 +107,7 @@ const getMCCDefinition = (mcc: string): string => {
   return mccDefinitions[mcc] || `MCC ${mcc} - Merchant Category Code`;
 };
 
-export default function DemographicsTab({ merchantId, merchantName }: DemographicsTabProps) {
+export default function DemographicsTab({ merchantId, merchantName, isvLabel = '—' }: DemographicsTabProps) {
   // Use merchantName (which should be dbaName) as the dbaName
   // merchantName prop is actually passed as dbaName from batch-detail-page
   const demographicsData = {
@@ -294,6 +296,14 @@ export default function DemographicsTab({ merchantId, merchantName }: Demographi
                       </Tooltip.Root>
                     </VStack>
                   </HStack>
+                  <VStack align="start" gap={0.5}>
+                    <Text fontSize="xs" color="#6B7280" textTransform="uppercase" letterSpacing="wider">
+                      ISV
+                    </Text>
+                    <Text fontSize="sm" fontWeight="semibold" color="#111827">
+                      {isvLabel}
+                    </Text>
+                  </VStack>
                 </VStack>
               </Box>
             </SimpleGrid>

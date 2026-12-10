@@ -2,7 +2,13 @@
 import React from 'react';
 import { Table, Text, Badge, HStack, Box, Button, IconButton, Tooltip, Portal, Dialog } from '@chakra-ui/react';
 import { Eye, Unlock, MoreVertical, Check, Copy } from 'lucide-react';
-import { MerchantHold } from '../types';
+import {
+  MerchantHold,
+  HOLD_CATEGORY_COLORS,
+  HOLD_ORIGIN_LABELS,
+  UW_HOLD_RELEASE_MESSAGE,
+  canRiskReleaseHold,
+} from '../types';
 import MerchantHoldDetailDrawer from './merchant-hold-detail-drawer';
 
 // MID Cell Component with Copy Functionality
@@ -122,6 +128,7 @@ export default function MerchantHoldsTable({ holds, onReleaseHold }: MerchantHol
               <Table.ColumnHeader>DBA Name</Table.ColumnHeader>
               <Table.ColumnHeader>MID</Table.ColumnHeader>
               <Table.ColumnHeader>Hold Type</Table.ColumnHeader>
+              <Table.ColumnHeader>Category</Table.ColumnHeader>
               <Table.ColumnHeader>Reason</Table.ColumnHeader>
               <Table.ColumnHeader>Date Placed on Hold</Table.ColumnHeader>
               <Table.ColumnHeader>Placed By</Table.ColumnHeader>
@@ -132,7 +139,7 @@ export default function MerchantHoldsTable({ holds, onReleaseHold }: MerchantHol
           <Table.Body>
             {holds.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan={8} textAlign="center" py={8}>
+                <Table.Cell colSpan={9} textAlign="center" py={8}>
                   <Text color="gray.500">No merchant holds found</Text>
                 </Table.Cell>
               </Table.Row>
@@ -156,6 +163,11 @@ export default function MerchantHoldsTable({ holds, onReleaseHold }: MerchantHol
                     </Badge>
                   </Table.Cell>
                   <Table.Cell>
+                    <Badge colorPalette={HOLD_CATEGORY_COLORS[hold.holdCategory]} variant="subtle">
+                      {hold.holdCategory}
+                    </Badge>
+                  </Table.Cell>
+                  <Table.Cell>
                     <Text fontSize="sm" color="gray.700">
                       {hold.reason}
                     </Text>
@@ -171,6 +183,9 @@ export default function MerchantHoldsTable({ holds, onReleaseHold }: MerchantHol
                           System
                         </Badge>
                       )}
+                    </Text>
+                    <Text fontSize="xs" color="gray.500">
+                      via {HOLD_ORIGIN_LABELS[hold.origin]}
                     </Text>
                   </Table.Cell>
                   <Table.Cell>
@@ -212,20 +227,25 @@ export default function MerchantHoldsTable({ holds, onReleaseHold }: MerchantHol
                       {hold.holdStatus === 'Active' && (
                         <Tooltip.Root openDelay={300}>
                           <Tooltip.Trigger asChild>
-                            <IconButton
-                              size="sm"
-                              variant="ghost"
-                              colorPalette="red"
-                              onClick={() => handleReleaseClick(hold)}
-                              aria-label="Release Hold"
-                              suppressHydrationWarning
-                            >
-                              <Unlock size={16} />
-                            </IconButton>
+                            <span>
+                              <IconButton
+                                size="sm"
+                                variant="ghost"
+                                colorPalette="red"
+                                onClick={() => handleReleaseClick(hold)}
+                                disabled={!canRiskReleaseHold(hold)}
+                                aria-label="Release Hold"
+                                suppressHydrationWarning
+                              >
+                                <Unlock size={16} />
+                              </IconButton>
+                            </span>
                           </Tooltip.Trigger>
                           <Portal>
                             <Tooltip.Positioner>
-                              <Tooltip.Content>Release Hold</Tooltip.Content>
+                              <Tooltip.Content maxW="260px">
+                                {canRiskReleaseHold(hold) ? 'Release Hold' : UW_HOLD_RELEASE_MESSAGE}
+                              </Tooltip.Content>
                             </Tooltip.Positioner>
                           </Portal>
                         </Tooltip.Root>
@@ -273,7 +293,7 @@ export default function MerchantHoldsTable({ holds, onReleaseHold }: MerchantHol
                 {' '}(MID: <Text as="span" fontFamily="mono">{holdToRelease?.mid}</Text>)?
               </Text>
               <Text mt={2} fontSize="sm" color="gray.600">
-                This action will mark the hold as released and the merchant will be able to process transactions again.
+                This removes the divert and adds an IRIS memo ("Removed from divert - {holdToRelease?.holdCategory} hold"). Any Underwriting hold stays as is.
               </Text>
             </Dialog.Body>
             <Dialog.Footer>
